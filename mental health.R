@@ -4,7 +4,10 @@ library(tidytext)
 library(ggplot2)
 library(dplyr)
 library(topicmodels)
-mh <- read_csv("Mental health data.csv")
+
+#mh <- read_csv("data/mental-health-small.csv")
+mh <- read_csv("data/Mental health data.csv")
+
 #RQ1:How do linguistic patterns differ across anxiety, depression, suicidal and non-distressed posts?
 
 #How many posts belong to each mental health category
@@ -59,27 +62,27 @@ extra_stopwords <- tibble(
     "didn't","didnt",
     "doesn't","doesnt",
     "haven't","havent",
-    "isn't","isnt",
+    "isn't","isnt", "wasn’t",
     "that's","thats",
     "i'll","ill",
-    "you're","youre",
+    "you're","youre","they’re",
     "we're","were",
-    "i’m","i’ve","i’ll",
+    "i’m","i’ve","i’ll", "i’d",
     "it’s",
     "don’t",
-    "can’t",
+    "can’t","couldn’t",
     "didn’t",
     "doesn’t",
     "haven’t",
     "isn’t",
     "that’s",
     "you’re",
-    "we’re",
+    "we’re", "there’s",
     # contractions
     "don","didn","isn","wasn",
     "haven","hasn","hadn",
     "couldn","shouldn","wouldn",
-    "won","wont",
+    "won","wont", "won’t", "weren",
     "gon","wan",
     
     # websites / urls
@@ -96,7 +99,7 @@ extra_stopwords <- tibble(
     "thelmasherbs",
     "00b",
     "it.i",
-    "wallsi'm"
+    "wallsi'm", "le", "la", "0mg", "mizzzidc", "mais", "bos", "sh", "donâ", "pogba"
   )
 )
 
