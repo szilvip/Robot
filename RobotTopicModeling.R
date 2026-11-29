@@ -1,6 +1,5 @@
 #Parallel analysis based on Vicky's mental health data on my Robot data
 
-
 library(tidyverse) #make sure your working directory is set
 library(tidytext)
 library(ggplot2)
@@ -58,8 +57,6 @@ tfidf %>%
   slice_max(tf_idf, n = 15, with_ties = FALSE) %>%
   arrange(trust_co_pilotcodes, desc(tf_idf)) %>%
   print(n=100)
-
-
 
 
 #Q2： How do emotional profiles differ across yes, no, yes/no etc items?
@@ -233,3 +230,5 @@ topic_table <- table(
 )
 
 chisq.test(topic_table)
+
+
