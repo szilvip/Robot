@@ -9,7 +9,8 @@ library(topicmodels)
 library(janitor)
 
 robot <- read_csv("data/robotdata.csv") %>%
-  clean_names()
+  clean_names() %>%
+  rename(id=text_no)
 
 #How many posts belong to each mental health category
 robot %>%
@@ -59,4 +60,25 @@ tfidf %>%
 
 
 
+
+#Q2： How do emotional profiles differ across yes, no, yes/no etc items?
+##AFINN
+afinn <- get_sentiments("afinn")
+
+sentiment_scores <- tokens %>%
+  inner_join(afinn,
+             by = "word") %>%
+  group_by(id, trust_co_pilotcodes) %>%
+  summarise(
+    sentiment = mean(value),
+    .groups = "drop"
+  )
+
+
+sentiment_aov <- aov(
+  sentiment ~ trust_co_pilotcodes,
+  data = sentiment_scores
+)
+
+summary(sentiment_aov)
 
