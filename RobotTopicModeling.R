@@ -7,6 +7,7 @@ library(ggplot2)
 library(dplyr)
 library(topicmodels)
 library(janitor)
+library(broom)
 
 robot <- read_csv("data/robotdata.csv") %>%
   clean_names() %>%
@@ -82,3 +83,153 @@ sentiment_aov <- aov(
 
 summary(sentiment_aov)
 
+
+
+###we can also do bigram in case we have double negatives
+bigrams <- data %>%
+  unnest_tokens(
+    bigram,
+    answer_text,
+    token = "ngrams",
+    n = 2
+  )
+
+bigrams_sep <- bigrams %>%
+  separate(
+    bigram,
+    into = c("word1","word2"),
+    sep = " "
+  )
+
+
+negated_sentiment <- bigrams_sep %>%
+  inner_join(
+    afinn,
+    by = c("word2" = "word")
+  ) %>%
+  mutate(
+    value = case_when(
+      word1 %in% c("not","no","never","without") ~ -value,
+      TRUE ~ value
+    )
+  )
+
+
+sentiment_scores_negated <- negated_sentiment %>%
+  group_by(id) %>%
+  summarise(
+    sentiment = mean(value),
+    .groups = "drop"
+  )
+
+sentiment_scores_negated <- data %>%
+  left_join(
+    sentiment_scores_negated,
+    by = "id"
+  )
+
+
+sentiment_aov_negated <- aov(
+  sentiment ~ trust_co_pilotcodes,
+  data = sentiment_scores_negated
+)
+
+summary(sentiment_aov_negated)
+
+ggplot(sentiment_scores,
+       aes(trust_co_pilotcodes,
+           sentiment,
+           fill = trust_co_pilotcodes)) +
+  geom_boxplot()
+
+ggplot(sentiment_scores_negated,
+       aes(trust_co_pilotcodes,
+           sentiment,
+           fill = trust_co_pilotcodes)) +
+  geom_boxplot()
+
+
+##NRC emotions
+nrc <- get_sentiments("nrc")
+
+nrc_robot_data <- tokens %>%
+  inner_join(nrc, by = "word")
+
+nrc_robot_proportions <- nrc_robot_data %>%
+  count(trust_co_pilotcodes, sentiment) %>%
+  group_by(trust_co_pilotcodes) %>%
+  mutate(
+    proportion = n / sum(n)
+  )
+
+ggplot(nrc_robot_proportions,
+       aes(sentiment,
+           proportion,
+           fill = trust_co_pilotcodes)) +
+  geom_col(position = "dodge")
+
+nrc_robot_table <- xtabs(
+  n ~ trust_co_pilotcodes + sentiment,
+  data = nrc_robot_data %>%
+    count(trust_co_pilotcodes, sentiment)
+)
+
+chisq.test(nrc_robot_table)
+
+
+
+#RQ3. What themes characterise anxiety, depression and suicidal posts?
+dtm <- tokens %>%
+  count(id, word) %>%
+  cast_dtm(id, word, n)
+
+#you can use perplexity analyses but it's going to take too long here. you can try in your own time
+lda_model <- LDA(
+  dtm,
+  k = 5,
+  control = list(seed = 1234)
+)
+
+
+
+# beta matrix (not sure what that is...)
+topics <- tidy(
+  lda_model,
+  matrix = "beta"
+)
+
+topics %>%
+  group_by(topic) %>%
+  slice_max(beta,
+            n = 10) %>% 
+  print(n=100)
+
+
+
+# gamma matrix (not sure what that is...)
+gamma <- tidy(
+  lda_model,
+  matrix = "gamma"
+)
+
+doc_topics <- gamma %>%
+  group_by(document) %>%
+  slice_max(gamma, n = 1)
+
+doc_topics <- doc_topics %>%
+  mutate(document = as.numeric(document)) %>%
+  rename(id = document)
+
+
+topic_data <- data %>%
+  left_join(
+    doc_topics,
+    by = "id"
+  )
+
+topic_table <- table(
+  topic_data$trust_co_pilotcodes,
+  topic_data$topic
+)
+
+chisq.test(topic_table)
