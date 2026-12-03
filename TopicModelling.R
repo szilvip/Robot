@@ -12,6 +12,8 @@ library(ggplot2)
 library(dplyr)
 library(topicmodels)
 library(janitor)
+library(tm)
+library(quanteda)
 
 robotdata <- read_csv("data/robotdataclean.csv") %>%
   clean_names()
@@ -65,13 +67,13 @@ dtm <- DocumentTermMatrix(corpus)
 
 
 # Fit multiple LDA models with different topic numbers (k)
-perplexity_values <- sapply(2:15, function(k) {
+perplexity_values <- sapply(2:6, function(k) {
   model <- LDA(dtm, k = k, control = list(seed = 1234))  # dtm = Document-Term Matrix
   perplexity(model)
 })
 
 # Plot perplexity vs. number of topics
-plot(2:15, perplexity_values, type = "b", pch = 19, col = "blue",
+plot(2:6, perplexity_values, type = "b", pch = 19, col = "blue",
      xlab = "Number of Topics", ylab = "Perplexity",
      main = "Perplexity vs. Number of Topics")
 
@@ -80,7 +82,7 @@ plot(2:15, perplexity_values, type = "b", pch = 19, col = "blue",
 set.seed(1234)
 
 # Fit the LDA model
-lda_model <- LDA(dtm, k = 3)  # 3 topics
+lda_model <- LDA(dtm, k = 6)  # 3 topics
 
 # The terms for each topic
 terms(lda_model, 10)
@@ -101,9 +103,8 @@ topics_terms <- topics_tidy %>% group_by(topic) %>% top_n(10, beta) %>% ungroup(
 
 
 top_terms_filtered <- topics_terms %>%
-  filter(beta > 0.02) 
-library(ggplot2)
-library(dplyr)
+  filter(beta > 0.01) 
+
 # Plot with ggplot2
 top_terms_filtered %>% mutate(term = reorder(term, beta)) %>% ggplot(aes(term, beta, fill = factor(topic))) + 
   geom_col(show.legend = TRUE) + facet_wrap(~topic, scales = "free", labeller = "label_both") + 
