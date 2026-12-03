@@ -1,4 +1,4 @@
-#Parallel analysis based on Vicky's mental health data on my Robot data
+#Parallel analysis based on Vicky Yiran Zhao's mental health data on clean Robot data
 
 library(tidyverse) #make sure your working directory is set
 library(tidytext)
@@ -8,18 +8,27 @@ library(topicmodels)
 library(janitor)
 library(broom)
 
-robot <- read_csv("data/robotdata.csv") %>%
+robot <- read_csv("data/robotdataclean.csv") %>%
   clean_names() %>%
   rename(id=text_no)
 
-#How many posts belong to each mental health category
+#Q1: How many posts belong to each mental health category
 robot %>%
   count(trust_co_pilotcodes) %>%
+  arrange(desc(n))
+
+#Q1: How many posts belong to each yes, no, yes/no etc. category in mycodes
+robot %>%
+  count(trust_mycodes) %>%
   arrange(desc(n))
 
 # Trust categories
 data<-robot %>% 
   filter(trust_co_pilotcodes %in% c("no mention","yes","yes/no", "neutral", "no/yes", "no"))
+
+# Trust categories in mycodes
+data<-robot %>% 
+  filter(trust_mycodes %in% c("no mention","yes","yes/no", "neutral", "no/yes", "no"))
 
 #Q2: How long are posts in each category?
 data <- data %>%
@@ -35,6 +44,20 @@ data %>%
     sd_words = sd(word_count, na.rm = TRUE)
   )
 
+#Q2: How long are posts in each category in responses labelled with mycodes?
+data <- data %>%
+  mutate(
+    word_count = str_count(answer_text, "\\S+")
+  )
+
+data %>%
+  group_by(trust_mycodes) %>%
+  summarise(
+    n = n(),
+    mean_words = mean(word_count, na.rm = TRUE),
+    sd_words = sd(word_count, na.rm = TRUE)
+  )
+
 #ANOVA: do groups differ in answer texts
 length_aov <- aov(
   word_count ~ trust_co_pilotcodes,
@@ -43,7 +66,15 @@ length_aov <- aov(
 
 summary(length_aov)
 
-#TF-IDF：which words are distinctive of these posts
+#ANOVA: do groups differ in answer texts in responses with mycodes
+length_aov <- aov(
+  word_count ~ trust_mycodes,
+  data = data
+)
+
+summary(length_aov)
+
+#Q3: TF-IDF：which words are distinctive of these responses
 tokens <- data %>%
   unnest_tokens(word, answer_text) %>%
   anti_join(stop_words)
@@ -58,8 +89,23 @@ tfidf %>%
   arrange(trust_co_pilotcodes, desc(tf_idf)) %>%
   print(n=100)
 
+#Q3: TF-IDF：which words are distinctive of these responses labelled with mycodes
+tokens <- data %>%
+  unnest_tokens(word, answer_text) %>%
+  anti_join(stop_words)
 
-#Q2： How do emotional profiles differ across yes, no, yes/no etc items?
+tfidf <- tokens %>%
+  count(trust_mycodes, word) %>%
+  bind_tf_idf(word, trust_mycodes, n)
+
+tfidf %>%
+  group_by(trust_mycodes) %>%
+  slice_max(tf_idf, n = 15, with_ties = FALSE) %>%
+  arrange(trust_mycodes, desc(tf_idf)) %>%
+  print(n=100)
+
+
+#Q4： How do emotional profiles differ across yes, no, yes/no etc items?
 ##AFINN
 afinn <- get_sentiments("afinn")
 
@@ -80,9 +126,29 @@ sentiment_aov <- aov(
 
 summary(sentiment_aov)
 
+#Q4： How do emotional profiles differ across yes, no, yes/no etc items labelled with mycodes?
+##AFINN (deleted mistakenly then copied this back)
+afinn <- get_sentiments("afinn")
 
+sentiment_scores <- tokens %>%
+  +   inner_join(afinn,
+                 +              by = "word") %>%
+  +   group_by(id, trust_mycodes) %>%
+  +   summarise(
+    +     sentiment = mean(value),
+    +     .groups = "drop"
+    +   )
+ 
 
-###we can also do bigram in case we have double negatives
+sentiment_aov <- aov(
+    +   sentiment ~ trust_mycodes,
+    +   data = sentiment_scores
+    + )
+
+summary(sentiment_aov)
+
+#Q5
+##we can also do bigram in case we have double negatives
 bigrams <- data %>%
   unnest_tokens(
     bigram,
@@ -146,7 +212,8 @@ ggplot(sentiment_scores_negated,
   geom_boxplot()
 
 
-##NRC emotions
+#Q6
+#NRC emotions
 nrc <- get_sentiments("nrc")
 
 nrc_robot_data <- tokens %>%
@@ -173,9 +240,37 @@ nrc_robot_table <- xtabs(
 
 chisq.test(nrc_robot_table)
 
+#Q6
+#NRC emotions in mycodes
+nrc <- get_sentiments("nrc")
+
+nrc_robot_data <- tokens %>%
+  inner_join(nrc, by = "word")
+
+nrc_robot_proportions <- nrc_robot_data %>%
+  count(trust_mycodes, sentiment) %>%
+  group_by(trust_mycodes) %>%
+  mutate(
+    proportion = n / sum(n)
+  )
+
+ggplot(nrc_robot_proportions,
+       aes(sentiment,
+           proportion,
+           fill = trust_mycodes)) +
+  geom_col(position = "dodge")
+
+nrc_robot_table <- xtabs(
+  n ~ trust_mycodes + sentiment,
+  data = nrc_robot_data %>%
+    count(trust_mycodes, sentiment)
+)
+
+chisq.test(nrc_robot_table)
 
 
-#RQ3. What themes characterise anxiety, depression and suicidal posts?
+
+#RQ7. What themes characterise anxiety, depression and suicidal posts?
 dtm <- tokens %>%
   count(id, word) %>%
   cast_dtm(id, word, n)
@@ -187,7 +282,17 @@ lda_model <- LDA(
   control = list(seed = 1234)
 )
 
+#RQ7. What themes characterise yes, no, yes/no, no/yes etc posts?
+dtm <- tokens %>%
+  count(id, word) %>%
+  cast_dtm(id, word, n)
 
+#you can use perplexity analyses but it's going to take too long here. you can try in your own time
+lda_model <- LDA(
+  dtm,
+  k = 5,
+  control = list(seed = 1234)
+)
 
 # beta matrix (not sure what that is...)
 topics <- tidy(
@@ -226,6 +331,11 @@ topic_data <- data %>%
 
 topic_table <- table(
   topic_data$trust_co_pilotcodes,
+  topic_data$topic
+)
+
+topic_table <- table(
+  topic_data$trust_mycodes,
   topic_data$topic
 )
 
